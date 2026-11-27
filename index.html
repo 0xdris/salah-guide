@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salah Guide</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d6b58">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* Palette: deep green ink on a neutral paper tone. Green is the accent because it
+   is calm and reads as devotional without copying any one tradition's visual style.
+   Light tokens are declared first in the bare :root so the page is readable even if
+   the dark override does not apply. */
+:root{
+  --bg:#f4f5f1;
+  --surface:#ffffff;
+  --ink:#1b2622;
+  --muted:#56665e;
+  --accent:#1d6b58;
+  --accent-ink:#ffffff;
+  --accent-soft:#dcebe4;
+  --line:#d6ddd8;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111916;
+    --surface:#18221e;
+    --ink:#e6eee9;
+    --muted:#9db0a6;
+    --accent:#7fcab3;
+    --accent-ink:#0f1714;
+    --accent-soft:#213a32;
+    --line:#2b3a34;
+    color-scheme: dark;
+  }
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+header{border-bottom:1px solid var(--line);background:var(--surface)}
+header h1{font-size:1.35rem;margin:12px 0 10px;text-wrap:balance}
+h2{font-size:1.25rem;margin:4px 0 6px;text-wrap:balance}
+p{margin:6px 0}
+.muted{color:var(--muted)}
+.tabs,.prayers,.nav{display:flex;flex-wrap:wrap;gap:8px}
+.tabs{padding-bottom:12px}
+button{
+  font:inherit;
+  background:var(--surface);
+  color:var(--ink);
+  border:1px solid var(--line);
+  border-radius:999px;
+  padding:8px 14px;
+  cursor:pointer;
+}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:16px}
+.label{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);font-weight:600;margin:0 0 4px}
+.ar{font-family:"Amiri",serif;font-size:2rem;line-height:1.9;direction:rtl;text-align:center;margin:12px 0}
+.ar.sm{font-size:1.6rem}
+.tr{font-style:italic;color:var(--muted);text-align:center}
+.verse{border-top:1px solid var(--line);padding:12px 0}
+.verse:first-of-type{border-top:0}
+.note{background:var(--accent-soft);border-radius:8px;padding:10px 12px;margin-top:12px;font-size:.95rem}
+.progress{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:16px}
+.progress>div{height:100%;background:var(--accent);transition:width .25s}
+.meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:.9rem;color:var(--muted);margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+details{border-bottom:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:600}
+.check label{display:flex;gap:10px;align-items:flex-start;padding:6px 0}
+.check input{margin-top:5px}
+footer{color:var(--muted);font-size:.88rem;padding:24px 0 40px}
+@media (prefers-reduced-motion: reduce){.progress>div{transition:none}}
+@media (max-width:420px){.ar{font-size:1.7rem}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Salah Guide</h1>
+    <nav class="tabs" aria-label="Views">
+      <button data-act="tab" data-v="guided" aria-pressed="true">Pray with me</button>
+      <button data-act="tab" data-v="learn" aria-pressed="false">Learn every part</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap" id="app"></main>
+
+<div class="wrap">
+  <footer>
+    This guide follows the common Sunni outline of the five daily prayers. Some details differ between schools of
+    law: hand placement, whether Basmala is said aloud, and the supplication (qunut) in Fajr. Learn those details
+    from a qualified teacher or your local imam, who can watch you pray and correct you in person.
+  </footer>
+</div>
+
+<script>
+/* ------------------------------------------------------------------
+   CONTENT LIBRARY
+   Each part of the prayer is defined once here. The guided walkthrough
+   and the Learn view are both built from these same objects, so the
+   Arabic, transliteration, and meaning can never drift apart between views.
+   ------------------------------------------------------------------ */
+
+// Why: Fard rak'ah counts are fixed. Keeping them in one table means the
+// walkthrough length, the labels, and the Learn view all agree.
+const PRAYERS = {
+  fajr:    { name: "Fajr",    rak: 2, note: "Two rak'ahs (fard). Said at dawn." },
+  dhuhr:   { name: "Dhuhr",   rak: 4, note: "Four rak'ahs (fard). Said after midday." },
+  asr:     { name: "Asr",     rak: 4, note: "Four rak'ahs (fard). Said in the afternoon." },
+  maghrib: { name: "Maghrib", rak: 3, note: "Three rak'ahs (fard). Said just after sunset." },
+  isha:    { name: "Isha",    rak: 4, note: "Four rak'ahs (fard). Said after night has fallen." }
+};
+
+const TASH_AR = "التَّحِيَّاتُ لِلَّهِ وَالصَّلَوَاتُ وَالطَّيِّبَاتُ، السَّلَامُ عَلَيْكَ أَيُّهَا النَّبِيُّ وَرَحْمَةُ اللَّهِ وَبَرَكَاتُهُ، السَّلَامُ عَلَيْنَا وَعَلَى عِبَادِ اللَّهِ الصَّالِحِينَ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللَّهُ، وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ";
+const TASH_TR = "At-tahiyyaatu lillaahi was-salawaatu wat-tayyibaat. As-salaamu 'alayka ayyuhan-Nabiyyu wa rahmatullaahi wa barakaatuh. As-salaamu 'alaynaa wa 'alaa 'ibaadillaahis-saaliheen. Ash-hadu al-laa ilaaha illallaah, wa ash-hadu anna Muhammadan 'abduhu wa rasooluh.";
+const TASH_EN = "All greetings, prayers, and good things belong to Allah. Peace be upon you, O Prophet, and the mercy and blessings of Allah. Peace be upon us and upon the righteous servants of Allah. I bear witness that there is no god but Allah, and I bear witness that Muhammad is His servant and messenger.";
+
+const ST = {
+  takbir: {
+    group: "Opening", title: "Takbir al-Ihram (the opening takbir)", pos: "Standing, facing the qiblah",
+    ar: "اللَّهُ أَكْبَرُ", tr: "Allaahu Akbar", en: "Allah is the Greatest.",
+    when: "Right after you make your intention, as you begin the prayer. Raise your hands to about ear or shoulder level.",
+    note: "Your intention (niyyah) is made in the heart. It does not need to be spoken aloud. It is the decision to pray this specific prayer."
+  },
+  subhanaka: {
+    group: "Opening", title: "Opening supplication", pos: "Standing, hands folded",
+    ar: "سُبْحَانَكَ اللَّهُمَّ وَبِحَمْدِكَ، وَتَبَارَكَ اسْمُكَ، وَتَعَالَى جَدُّكَ، وَلَا إِلَٰهَ غَيْرُكَ",
+    tr: "Subhaanaka Allaahumma wa bihamdika, wa tabaarakas-muka, wa ta'aalaa jadduka, wa laa ilaaha ghayruk",
+    en: "Glory is to You, O Allah, and praise. Blessed is Your name, exalted is Your majesty, and there is no god but You.",
+    when: "Once, after the opening takbir and before Al-Fatiha. Only in the first rak'ah.",
+    note: "This is a Sunnah. The prayer is still valid without it, so it is never a reason to delay."
+  },
+  taawwudh: {
+    group: "Opening", title: "Ta'awwudh (seeking refuge)", pos: "Standing",
+    ar: "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ", tr: "A'oodhu billaahi minash-shaytaanir-rajeem",
+    en: "I seek refuge in Allah from the accursed Shaytan.",
+    when: "Quietly, before Al-Fatiha, in the first rak'ah only.",
+    note: "A Sunnah. Said quietly even in loud prayers."
+  },
+  basmala: {
+    group: "Opening", title: "Basmala", pos: "Standing",
+    ar: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", tr: "Bismillaahir-Rahmaanir-Raheem",
+    en: "In the name of Allah, the Most Gracious, the Most Merciful.",
+    when: "Before Al-Fatiha, at the start of each rak'ah.",
+    note: "Schools differ on whether it is part of Al-Fatiha and whether it is said aloud. Ask your imam which practice to follow."
+  },
+  fatiha: {
+    group: "Recitation", title: "Al-Fatiha", pos: "Standing",
+    lines: [
+      { ar: "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ", tr: "Bismillaahir-Rahmaanir-Raheem", en: "In the name of Allah, the Most Gracious, the Most Merciful." },
+      { ar: "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ", tr: "Alhamdu lillaahi Rabbil-'aalameen", en: "All praise is for Allah, Lord of all the worlds." },
+      { ar: "الرَّحْمَٰنِ الرَّحِيمِ", tr: "Ar-Rahmaanir-Raheem", en: "The Most Gracious, the Most Merciful." },
+      { ar: "مَالِكِ يَوْمِ الدِّينِ", tr: "Maaliki yawmid-deen", en: "Master of the Day of Judgement." },
+      { ar: "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ", tr: "Iyyaaka na'budu wa iyyaaka nasta'een", en: "You alone we worship, and You alone we ask for help." },
+      { ar: "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ", tr: "Ihdinas-siraatal-mustaqeem", en: "Guide us to the straight path." },
+      { ar: "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ", tr: "Siraatal-ladheena an'amta 'alayhim, ghayril-maghdoobi 'alayhim wa lad-daaalleen", en: "The path of those You have blessed, not of those who earned anger, nor of those who went astray." }
+    ],
+    when: "In every rak'ah, in order. It is a pillar of the prayer, so it cannot be skipped. The Basmala at the top is covered in its own step, so you may skip the first verse here if your school treats it separately.",
+    note: "Say Aameen (O Allah, accept) after the last verse. The imam says it aloud in loud prayers. Someone praying alone says it quietly."
+  },
+  ikhlas: {
+    group: "Recitation", title: "A short surah (example: Al-Ikhlas)", pos: "Standing",
+    lines: [
+      { ar: "قُلْ هُوَ اللَّهُ أَحَدٌ", tr: "Qul huwallaahu ahad", en: "Say: He is Allah, the One." },
+      { ar: "اللَّهُ الصَّمَدُ", tr: "Allaahus-Samad", en: "Allah, the Eternal Refuge." },
+      { ar: "لَمْ يَلِدْ وَلَمْ يُولَدْ", tr: "Lam yalid wa lam yoolad", en: "He neither begets nor is born." },
+      { ar: "وَلَمْ يَكُن لَّهُ كُفُوًا أَحَدٌ", tr: "Wa lam yakul-lahu kufuwan ahad", en: "And there is none comparable to Him." }
+    ],
+    when: "After Al-Fatiha, only in the first two rak'ahs. Any short surah works. Al-Ikhlas is a common first one to memorize, along with Al-Falaq and An-Naas.",
+    note: "In the third and fourth rak'ahs, recite only Al-Fatiha."
+  },
+  ruku_takbir: {
+    group: "Movement", title: "Takbir to bow", pos: "Standing, moving into ruku",
+    ar: "اللَّهُ أَكْبَرُ", tr: "Allaahu Akbar", en: "Allah is the Greatest.",
+    when: "As you begin to bow.",
+    note: "Keep the takbir going while you move, so the words and the movement finish together."
+  },
+  ruku: {
+    group: "Movement", title: "Ruku (bowing)", pos: "Bowing, back flat, hands on knees",
+    ar: "سُبْحَانَ رَبِّيَ الْعَظِيمِ", tr: "Subhaana Rabbiyal-'Adheem", en: "Glory is to my Lord, the Most Great.",
+    when: "Say it at least three times while bowing, and stay still until your body settles.",
+    note: "Keep your back straight and your head level with it. Bowing that is rushed or partial is one of the most common mistakes."
+  },
+  rise: {
+    group: "Movement", title: "Rising from ruku", pos: "Rising to standing",
+    ar: "سَمِعَ اللَّهُ لِمَنْ حَمِدَهُ", tr: "Sami'allaahu liman hamidah", en: "Allah hears the one who praises Him.",
+    when: "As you rise. An imam or someone praying alone says this. A follower behind an imam skips it and goes straight to the next line.",
+    note: "Stand fully upright and settle before going down again."
+  },
+  stand_after: {
+    group: "Movement", title: "Standing after ruku", pos: "Standing upright",
+    ar: "رَبَّنَا وَلَكَ الْحَمْدُ", tr: "Rabbanaa wa lakal-hamd", en: "Our Lord, all praise is Yours.",
+    when: "While standing upright, after rising from ruku. Everyone says this, including a follower.",
+    note: ""
+  },
+  sujud_takbir: {
+    group: "Movement", title: "Takbir to prostrate", pos: "Standing, moving into sujud",
+    ar: "اللَّهُ أَكْبَرُ", tr: "Allaahu Akbar", en: "Allah is the Greatest.",
+    when: "As you go down into prostration.",
+    note: ""
+  },
+  sujud: {
+    group: "Movement", title: "Sujud (prostration)", pos: "Forehead and nose, both palms, both knees, and the toes of both feet on the ground",
+    ar: "سُبْحَانَ رَبِّيَ الْأَعْلَى", tr: "Subhaana Rabbiyal-A'laa", en: "Glory is to my Lord, the Most High.",
+    when: "Say it at least three times while in prostration. Do this twice in every rak'ah.",
+    note: "Seven parts touch the ground: forehead with nose, both palms, both knees, and the toes of both feet. Make sure all of them are in contact before you say the words."
+  },
+  between: {
+    group: "Movement", title: "Sitting between the two prostrations", pos: "Sitting upright",
+    ar: "رَبِّ اغْفِرْ لِي", tr: "Rabbighfir lee", en: "My Lord, forgive me.",
+    when: "After the first prostration, sit up and say this until you settle. Then go into the second prostration.",
+    note: "Pause so this movement is complete and not a rush between the two prostrations."
+  },
+  stand_up: {
+    group: "Movement", title: "Standing for the next rak'ah", pos: "Rising to standing",
+    ar: "اللَّهُ أَكْبَرُ", tr: "Allaahu Akbar", en: "Allah is the Greatest.",
+    when: "As you rise from the second prostration to stand for the next rak'ah.",
+    note: "Do not repeat the opening supplication or Ta'awwudh. Only the first rak'ah begins with those."
+  },
+  tashahhud_mid: {
+    group: "Sitting", title: "Tashahhud (middle sitting)", pos: "Sitting, right foot upright, left foot flat under you",
+    ar: TASH_AR, tr: TASH_TR, en: TASH_EN,
+    when: "Only after the second rak'ah in a three- or four-rak'ah prayer. Recite the tashahhud and nothing more. Raise your index finger at the testimony of faith.",
+    note: "Do not add the salawat here. Save it for the final sitting."
+  },
+  tashahhud_final: {
+    group: "Sitting", title: "Tashahhud (final sitting)", pos: "Sitting, right foot upright, left foot flat under you",
+    ar: TASH_AR, tr: TASH_TR, en: TASH_EN,
+    when: "After the last rak'ah. Continue with the salawat and supplication below before you end the prayer.",
+    note: "Raise your index finger at the testimony of faith and keep it raised until you finish the tashahhud."
+  },
+  salawat: {
+    group: "Sitting", title: "Salawat on the Prophet ﷺ", pos: "Sitting",
+    ar: "اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ، كَمَا صَلَّيْتَ عَلَى إِبْرَاهِيمَ وَعَلَى آلِ إِبْرَاهِيمَ، إِنَّكَ حَمِيدٌ مَجِيدٌ، اللَّهُمَّ بَارِكْ عَلَى مُحَمَّدٍ وَعَلَى آلِ مُحَمَّدٍ، كَمَا بَارَكْتَ عَلَى إِبْرَاهِيمَ وَعَلَى آلِ إِبْرَاهِيمَ، إِنَّكَ حَمِيدٌ مَجِيدٌ",
+    tr: "Allaahumma salli 'alaa Muhammadin wa 'alaa aali Muhammad, kamaa sallayta 'alaa Ibraaheema wa 'alaa aali Ibraaheem, innaka Hameedun Majeed. Allaahumma baarik 'alaa Muhammadin wa 'alaa aali Muhammad, kamaa baarakta 'alaa Ibraaheema wa 'alaa aali Ibraaheem, innaka Hameedun Majeed.",
+    en: "O Allah, send blessings upon Muhammad and the family of Muhammad, as You sent blessings upon Ibrahim and the family of Ibrahim. Indeed You are Praiseworthy and Glorious. O Allah, bless Muhammad and the family of Muhammad, as You blessed Ibrahim and the family of Ibrahim. Indeed You are Praiseworthy and Glorious.",
+    when: "Only in the final sitting, right after the tashahhud.",
+    note: "This version is the Ibrahimiyya salawat, which is taught most widely. Any authentic salawat is acceptable."
+  },
+  dua_final: {
+    group: "Sitting", title: "Supplication before ending the prayer", pos: "Sitting",
+    ar: "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنْ عَذَابِ جَهَنَّمَ، وَمِنْ عَذَابِ الْقَبْرِ، وَمِنْ فِتْنَةِ الْمَحْيَا وَالْمَمَاتِ، وَمِنْ شَرِّ فِتْنَةِ الْمَسِيحِ الدَّجَّالِ",
+    tr: "Allaahumma innee a'oodhu bika min 'adhaabi jahannam, wa min 'adhaabil-qabr, wa min fitnatil-mahyaa wal-mamaat, wa min sharri fitnatil-maseehid-dajjaal",
+    en: "O Allah, I seek refuge in You from the punishment of Hellfire, from the punishment of the grave, from the trial of life and death, and from the evil of the trial of the false Messiah.",
+    when: "In the final sitting, after the salawat and before the taslim. You may then make any personal supplication you wish, in any language.",
+    note: ""
+  },
+  taslim: {
+    group: "Sitting", title: "Taslim (ending the prayer)", pos: "Sitting, turn head to the right, then to the left",
+    ar: "السَّلَامُ عَلَيْكُمْ وَرَحْمَةُ اللَّهِ", tr: "As-salaamu 'alaykum wa rahmatullaah", en: "Peace and the mercy of Allah be upon you.",
+    when: "Turn your head to the right and say it. Then turn to the left and say it again. This ends the prayer.",
+    note: "Say it on both sides. Only then are you finished with the salah."
+  }
+};
+
+const AFTER = [
+  {
+    group: "After the prayer", title: "Seek forgiveness", pos: "Sitting",
+    ar: "أَسْتَغْفِرُ اللَّهَ، أَسْتَغْفِرُ اللَّهَ، أَسْتَغْفِرُ اللَّهَ", tr: "Astaghfirullaah (3 times)", en: "I seek Allah's forgiveness.",
+    when: "Immediately after the salam, three times.", note: ""
+  },
+  {
+    group: "After the prayer", title: "Supplication after salah", pos: "Sitting",
+    ar: "اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ",
+    tr: "Allaahumma antas-salaam, wa minkas-salaam, tabaarakta yaa dhal-jalaali wal-ikraam",
+    en: "O Allah, You are Peace, and from You comes peace. Blessed are You, O Possessor of majesty and honour.",
+    when: "Right after the forgiveness supplication.", note: ""
+  },
+  {
+    group: "After the prayer", title: "Tasbih (glorifying Allah)", pos: "Sitting, counting",
+    ar: "سُبْحَانَ اللَّهِ · الْحَمْدُ لِلَّهِ · اللَّهُ أَكْبَرُ",
+    tr: "Subhaanallaah, Alhamdu lillaah, Allaahu Akbar (33 times each)",
+    en: "Glory is to Allah, praise is to Allah, Allah is the Greatest.",
+    when: "After the supplication above, say each 33 times. Many people count on their fingers or a tasbih beads.",
+    note: "Some people say Ayat al-Kursi and the surahs of protection here too. These are good additions, but they are not part of the basic outline."
+  },
+  {
+    group: "After the prayer", title: "Completing the tasbih", pos: "Sitting",
+    ar: "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ، وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ",
+    tr: "Laa ilaaha illallaahu wahdahu laa shareeka lah, lahul-mulku wa lahul-hamd, wa huwa 'alaa kulli shay'in qadeer",
+    en: "There is no god but Allah, alone, with no partner. His is the dominion and His is the praise, and He has power over all things.",
+    when: "Once, to complete the tasbih.", note: ""
+  },
+  {
+    // Why: a personal dua comes after the dhikr, so it sits at the end of the AFTER list.
+    group: "After the prayer", title: "Personal dua", pos: "Sitting, hands raised if you prefer",
+    lines: [
+      { ar: "رَبِّ اجْعَلْنِي مُقِيمَ الصَّلَاةِ وَمِنْ ذُرِّيَّتِي ۚ رَبَّنَا وَتَقَبَّلْ دُعَاءِ", tr: "Rabbij-'alnee muqeemas-salaati wa min dhurriyyatee, rabbanaa wa taqabbal du'aa'", en: "My Lord, make me an establisher of prayer, and [many] from my descendants. Our Lord, and accept my supplication." },
+      { ar: "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ", tr: "Rabbanaa aatinaa fid-dunyaa hasanatanw wa fil-aakhirati hasanatanw wa qinaa 'athaaban-naar", en: "Our Lord, give us good in this world and good in the Hereafter, and protect us from the punishment of the Fire." }
+    ],
+    when: "After the dhikr. You may also make any personal supplication you wish, in your own language.",
+    note: "Scholars differ on the best place for a personal dua. A hadith points to the final sitting before the taslim, so this one is optional after the prayer."
+  }
+];
+
+const CHECKS = [
+  "I made the intention in my heart before the opening takbir.",
+  "I recited Al-Fatiha in every rak'ah, in order.",
+  "I bowed and rose fully, and held each position until my body settled.",
+  "I prostrated with all seven parts touching the ground.",
+  "I sat for the tashahhud at the right points and did not stand too early.",
+  "I added the salawat and supplication only in the final sitting.",
+  "I ended with taslim on both sides."
+];
+
+/* ------------------------------------------------------------------
+   BUILDING THE SEQUENCE
+   Why this is a function and not a hard-coded list: the prayer structure
+   depends on the number of rak'ahs. Rebuilding it from the count keeps
+   two-, three-, and four-rak'ah prayers in one place, so the pattern can
+   be checked in a single spot.
+   ------------------------------------------------------------------ */
+function buildPrayer(n) {
+  const out = [];
+  for (let r = 1; r <= n; r++) {
+    const add = (s) => out.push({ ...s, rakah: r });
+
+    // The opening supplications are only said at the very start of the prayer.
+    if (r === 1) {
+      add(ST.takbir);
+      add(ST.subhanaka);
+      add(ST.taawwudh);
+      add(ST.basmala);
+    }
+
+    add(ST.fatiha);
+    // A second surah is only added in the first two rak'ahs of a fard prayer.
+    if (r <= 2) add(ST.ikhlas);
+
+    add(ST.ruku_takbir);
+    add(ST.ruku);
+    add(ST.rise);
+    add(ST.stand_after);
+
+    add(ST.sujud_takbir);
+    add(ST.sujud);
+    add(ST.between);
+    add(ST.sujud_takbir);
+    add(ST.sujud);
+
+    if (r === 2 && n > 2) {
+      // The middle sitting in a 3- or 4-rak'ah prayer uses the tashahhud only.
+      add(ST.tashahhud_mid);
+      add(ST.stand_up);
+    } else if (r === n) {
+      // The final sitting carries the full ending: tashahhud, salawat, dua, taslim.
+      add(ST.tashahhud_final);
+      add(ST.salawat);
+      add(ST.dua_final);
+      add(ST.taslim);
+    } else {
+      add(ST.stand_up);
+    }
+  }
+  // Post-prayer dhikr is appended as its own section so the walkthrough ends
+  // with it rather than with the taslim.
+  AFTER.forEach((s) => out.push({ ...s, rakah: null }));
+  return out;
+}
+
+/* ------------------------------------------------------------------
+   STATE
+   Kept in memory. The last-chosen prayer is saved to localStorage only as a
+   convenience. If storage is blocked (private mode, some embeds), the page
+   still works with the default.
+   ------------------------------------------------------------------ */
+let view = "guided";
+let prayerKey = "dhuhr";
+let idx = 0;
+let seq = buildPrayer(PRAYERS[prayerKey].rak);
+
+try {
+  const saved = localStorage.getItem("salah-prayer");
+  if (saved && PRAYERS[saved]) { prayerKey = saved; seq = buildPrayer(PRAYERS[saved].rak); }
+} catch (e) { /* storage unavailable: keep the default */ }
+
+/* ------------------------------------------------------------------
+   RENDERING
+   All content comes from the static objects above, never from user input,
+   so building the markup with template strings is safe here.
+   ------------------------------------------------------------------ */
+function stepBody(s, whereLabel) {
+  const lines = s.lines
+    ? s.lines.map(v => `<div class="verse"><div class="ar sm">${v.ar}</div><div class="tr">${v.tr}</div><p>${v.en}</p></div>`).join("")
+    : `<div class="ar">${s.ar}</div><div class="tr">${s.tr}</div><p>${s.en}</p>`;
+  return `
+    <p class="label">${s.group} · ${whereLabel}</p>
+    <h2>${s.title}</h2>
+    ${s.pos ? `<p class="muted">Position: ${s.pos}</p>` : ""}
+    ${lines}
+    ${s.when ? `<div class="note"><strong>When to say it:</strong> ${s.when}</div>` : ""}
+    ${s.note ? `<div class="note">${s.note}</div>` : ""}`;
+}
+
+function renderGuided() {
+  const p = PRAYERS[prayerKey];
+
+  // Finish screen: shown after the final post-prayer item.
+  if (idx >= seq.length) {
+    return `
+      <section class="card">
+        <p class="label">Finished</p>
+        <h2>${p.name} complete</h2>
+        <p class="muted">Before you pray the next prayer, check this list. It is the most common set of things people miss.</p>
+        <div class="check">${CHECKS.map((c, i) => `<label><input type="checkbox" id="c${i}"> <span>${c}</span></label>`).join("")}</div>
+        <div class="nav"><button class="primary" data-act="restart">Pray again</button></div>
+      </section>`;
+  }
+
+  const s = seq[idx];
+  const where = s.rakah ? `Rak'ah ${s.rakah} of ${p.rak}` : "After the prayer";
+  const pct = Math.round(((idx + 1) / seq.length) * 100);
+
+  return `
+    <section>
+      <div class="prayers" role="group" aria-label="Choose a prayer">
+        ${Object.entries(PRAYERS).map(([k, v]) =>
+          `<button data-act="prayer" data-k="${k}" aria-pressed="${k === prayerKey}">${v.name} (${v.rak})</button>`
+        ).join("")}
+      </div>
+      <p class="muted">${p.note}</p>
+      <div class="progress" aria-hidden="true"><div style="width:${pct}%"></div></div>
+      <div class="meta"><span>Step ${idx + 1} of ${seq.length}</span><span>${where}</span></div>
+      <div class="card" aria-live="polite">${stepBody(s, where)}</div>
+      <div class="nav">
+        <button data-act="prev" ${idx === 0 ? "disabled" : ""}>← Previous</button>
+        <button class="primary" data-act="next">${idx === seq.length - 1 ? "Finish" : "Next →"}</button>
+      </div>
+      <p class="muted" style="font-size:.88rem">Tip: the left and right arrow keys also move between steps.</p>
+    </section>`;
+}
+
+function renderLearn() {
+  const shapes = Object.values(PRAYERS).map(v =>
+    `<tr><td>${v.name}</td><td>${v.rak}</td><td>${v.note.replace(/^.*?\. ?/, "")}</td></tr>`
+  ).join("");
+
+  // Why: the Learn view must list the post-prayer items too, not only the prayer's own steps.
+  const parts = [...Object.values(ST), ...AFTER].map(s => `
+    <details>
+      <summary>${s.title}</summary>
+      ${stepBody(s, s.group)}
+    </details>`).join("");
+
+  return `
+    <section>
+      <div class="card">
+        <p class="label">Before you start</p>
+        <ul>
+          <li>Make wudu (ablution) and pray in a clean place.</li>
+          <li>Cover the body as required. For men, this is from the navel to the knees. For women, the common view is everything except the face and hands. Check this with your imam.</li>
+          <li>Face the qiblah, the direction of the Ka'ba in Makkah. A qibla app or your local mosque can confirm the direction.</li>
+          <li>Pray within the time for that prayer.</li>
+          <li>Make the intention in your heart, naming the prayer, for example: "I intend to pray the two rak'ahs of Fajr."</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <p class="label">How many rak'ahs</p>
+        <table>
+          <thead><tr><th>Prayer</th><th>Rak'ahs</th><th>Notes</th></tr></thead>
+          <tbody>${shapes}</tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <p class="label">Every part of the prayer</p>
+        ${parts}
+      </div>
+    </section>`;
+}
+
+function render() {
+  const app = document.getElementById("app");
+  app.innerHTML = view === "guided" ? renderGuided() : renderLearn();
+  document.querySelectorAll('[data-act="tab"]').forEach(b =>
+    b.setAttribute("aria-pressed", String(b.dataset.v === view))
+  );
+  // Move focus to the content on step change so keyboard and screen reader users
+  // hear the new step, without jumping the page during the first load.
+  if (view === "guided" && idx > 0) {
+    const card = app.querySelector("[aria-live]");
+    if (card) card.scrollIntoView({ block: "nearest" });
+  }
+}
+
+/* ------------------------------------------------------------------
+   INTERACTION
+   Event delegation on the document, so the handler still works after the
+   markup is replaced on every render.
+   ------------------------------------------------------------------ */
+function next() { if (idx < seq.length) { idx++; render(); } }
+function prev() { if (idx > 0) { idx--; render(); } }
+
+function setPrayer(k) {
+  prayerKey = k;
+  idx = 0;
+  seq = buildPrayer(PRAYERS[k].rak);
+  try { localStorage.setItem("salah-prayer", k); } catch (e) { /* ignore */ }
+  render();
+}
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act]");
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === "tab") { view = el.dataset.v; render(); }
+  if (act === "prayer") setPrayer(el.dataset.k);
+  if (act === "next") next();
+  if (act === "prev") prev();
+  if (act === "restart") { idx = 0; render(); }
+});
+
+// Arrow keys only move steps in the guided view, and never while the user
+// is typing into a field (none exist now, but this keeps it safe if added later).
+document.addEventListener("keydown", (e) => {
+  if (view !== "guided") return;
+  if (e.target.matches("input, textarea, select")) return;
+  if (e.key === "ArrowRight") next();
+  if (e.key === "ArrowLeft") prev();
+});
+
+render();
+</script>
+<script>
+  // Why: registering after 'load' keeps the first paint fast. Browsers only
+  // allow service workers on HTTPS or localhost, so this does nothing from a file:// open.
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js'));
+  }
+</script>
+</body>
+</html>
