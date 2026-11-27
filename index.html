@@ -85,6 +85,7 @@ details{border-bottom:1px solid var(--line);padding:10px 0}
 summary{cursor:pointer;font-weight:600}
 .check label{display:flex;gap:10px;align-items:flex-start;padding:6px 0}
 .check input{margin-top:5px}
+.speak{margin-top:8px;font-size:.9rem}
 footer{color:var(--muted);font-size:.88rem;padding:24px 0 40px}
 @media (prefers-reduced-motion: reduce){.progress>div{transition:none}}
 @media (max-width:420px){.ar{font-size:1.7rem}}
@@ -397,6 +398,16 @@ try {
    All content comes from the static objects above, never from user input,
    so building the markup with template strings is safe here.
    ------------------------------------------------------------------ */
+function speakButton(s) {
+  // Why: multi-verse steps (Al-Fatiha, Al-Ikhlas) hold several lines, so they are joined
+  // into one utterance and read in order.
+  const arText = s.lines ? s.lines.map(v => v.ar).join(" ") : s.ar;
+  if (!arText) return "";
+  // Why: the Arabic is stored URL-encoded in the attribute, so quotes or Arabic marks
+  // cannot break the HTML.
+  return `<button class="speak" data-act="speak" data-speak="${encodeURIComponent(arText)}">Listen (Arabic)</button>`;
+}
+
 function stepBody(s, whereLabel) {
   const lines = s.lines
     ? s.lines.map(v => `<div class="verse"><div class="ar sm">${v.ar}</div><div class="tr">${v.tr}</div><p>${v.en}</p></div>`).join("")
@@ -405,6 +416,7 @@ function stepBody(s, whereLabel) {
     <p class="label">${s.group} · ${whereLabel}</p>
     <h2>${s.title}</h2>
     ${s.pos ? `<p class="muted">Position: ${s.pos}</p>` : ""}
+    ${speakButton(s)}
     ${lines}
     ${s.when ? `<div class="note"><strong>When to say it:</strong> ${s.when}</div>` : ""}
     ${s.note ? `<div class="note">${s.note}</div>` : ""}`;
@@ -489,6 +501,8 @@ function renderLearn() {
 }
 
 function render() {
+  // Why: stop any narration on step change, so an old step is not read over the new one.
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
   const app = document.getElementById("app");
   app.innerHTML = view === "guided" ? renderGuided() : renderLearn();
   document.querySelectorAll('[data-act="tab"]').forEach(b =>
@@ -507,6 +521,37 @@ function render() {
    Event delegation on the document, so the handler still works after the
    markup is replaced on every render.
    ------------------------------------------------------------------ */
+// Why: the browser's built-in speech engine needs no audio files and works offline
+// once the device has an Arabic voice installed.
+function speakArabic(text, btn) {
+  if (!("speechSynthesis" in window)) { btn.textContent = "Audio not supported here"; return; }
+  const voices = speechSynthesis.getVoices();
+  // Why: some browsers fill the voice list asynchronously, so an empty list means "not ready yet".
+  if (!voices.length) {
+    btn.textContent = "Loading voices...";
+    speechSynthesis.onvoiceschanged = () => { speechSynthesis.onvoiceschanged = null; speakArabic(text, btn); };
+    return;
+  }
+  const arVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith("ar"));
+  // Why: without an Arabic voice the engine would read Arabic letters with an English voice,
+  // which is confusing, so say so instead.
+  if (!arVoice) { btn.textContent = "No Arabic voice on this device"; return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = arVoice;
+  u.lang = arVoice.lang;
+  u.rate = 0.85; // Why: a little slower than normal so learners can follow each word.
+  u.onend = () => { btn.textContent = "Listen (Arabic)"; };
+  u.onerror = () => { btn.textContent = "Listen (Arabic)"; };
+  btn.textContent = "Stop";
+  speechSynthesis.speak(u);
+}
+
+function toggleSpeak(btn) {
+  if (btn.textContent === "Stop") { speechSynthesis.cancel(); btn.textContent = "Listen (Arabic)"; return; }
+  speakArabic(decodeURIComponent(btn.dataset.speak), btn);
+}
+
 function next() { if (idx < seq.length) { idx++; render(); } }
 function prev() { if (idx > 0) { idx--; render(); } }
 
@@ -527,6 +572,7 @@ document.addEventListener("click", (e) => {
   if (act === "next") next();
   if (act === "prev") prev();
   if (act === "restart") { idx = 0; render(); }
+  if (act === "speak") toggleSpeak(el);
 });
 
 // Arrow keys only move steps in the guided view, and never while the user
