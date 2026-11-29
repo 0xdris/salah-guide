@@ -1,7 +1,7 @@
 // Service worker for Salah Guide.
 // Why: bump CACHE whenever any file changes, so visitors get the new version
 // instead of the old copy stored on their device.
-const CACHE = 'salah-guide-v2';
+const CACHE = 'salah-guide-v5';
 
 // The app shell: everything needed to open the guide with no connection.
 // Why the Google Fonts URL is not listed: cross-origin responses are opaque,
